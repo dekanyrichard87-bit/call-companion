@@ -1,4 +1,4 @@
-"""DTMF transfer probe v2 (preparation for 1.2.0): can Call Companion transfer a call with the PBX's in-call code?
+"""DTMF transfer probe v3 (preparation for 1.2.0): can Call Companion transfer a call with the PBX's in-call code?
 
 Opennetworks set up in-call DTMF transfer (2026-11-24): #11 -> 101, #12 -> 102 ... Typed on Bria's in-call keypad
 it works (verified 2026-11-24: Bria's Log.txt shows `url=tone:#;duration=200;oob`, `tone:1`, `tone:1`, then the PBX
@@ -23,6 +23,8 @@ that really plays a tone: it sends the harmless single digit '1' (the transfer c
 spellings, one after the other, and after each one looks for `MediaResourceParticipant playing ... url=tone:1` in
 Bria's Log.txt. Only with a form that produced that line is the transfer code sent. The raw status XML is logged
 (digits masked) so the real participant state names become known.
+v3 (2026-11-30): the Developer Guide's GET /dtmf takes `digit` + `tone` (pulse | start / stop); v1/v2 put the digit
+into <tone>, so Bria parsed the request (200) but had no digit to play. v3 tries the documented parameters first.
 Everything is printed and saved to %LOCALAPPDATA%\\CallCompanion\\dtmf_transfer_probe.txt (send that file).
 """
 import argparse
@@ -41,19 +43,40 @@ except ImportError:
 
 LINES = []
 LOG_GLOB = os.path.expandvars(r"%APPDATA%\CounterPath Corporation\Bria Enterprise\*\*\Logs\Log.txt")
-VARIANTS = {"#": ["#", "pound", "hash"], "*": ["*", "star"]}
-# (name, body template): {cid} = Bria call id, {t} = tone. All UNVERIFIED except that Bria answers 200 to the first.
+VARIANTS = {}           # v3: the guide lists # and * as digit values; no spelling variants needed
+# (name, [body templates sent one after the other]): {cid} = Bria call id, {t} = digit.
+# v3: the CounterPath Developer Guide documents GET /dtmf with the parameters `digit` (0-9, *, #) and `tone`
+# ("pulse" = play the tone for a short time in the Bria 3 guide; "start" / "stop" in the Bria 4 guide). v1/v2 sent
+# the digit AS the tone (<tone>1</tone>) - the wrong field; that is why nothing played. The exact XML layout is not
+# in the guide excerpts found (attribute vs. element) -> UNVERIFIED, tried in this order:
+DOC = '<tone digit="{t}">{v}</tone>'
 FORMS = [
-    ("callId+tone", "<dtmf>\r\n <callId>{cid}</callId>\r\n <tone>{t}</tone>\r\n</dtmf>"),
-    ("tone", "<dtmf>\r\n <tone>{t}</tone>\r\n</dtmf>"),
-    ("callId+tone@digit", "<dtmf>\r\n <callId>{cid}</callId>\r\n <tone digit=\"{t}\"/>\r\n</dtmf>"),
-    ("tone@digit", "<dtmf>\r\n <tone digit=\"{t}\"/>\r\n</dtmf>"),
-    ("callId+digit", "<dtmf>\r\n <callId>{cid}</callId>\r\n <digit>{t}</digit>\r\n</dtmf>"),
-    ("callId+digits", "<dtmf>\r\n <callId>{cid}</callId>\r\n <digits>{t}</digits>\r\n</dtmf>"),
-    ("callId+tones", "<dtmf>\r\n <callId>{cid}</callId>\r\n <tones>{t}</tones>\r\n</dtmf>"),
-    ("dtmf@digit", "<dtmf digit=\"{t}\"/>"),
-    ("dtmf@tone", "<dtmf tone=\"{t}\"/>"),
+    ("tone@digit=pulse", ["<dtmf>\r\n " + DOC.replace("{v}", "pulse") + "\r\n</dtmf>"]),
+    ("tone@digit start+stop", ["<dtmf>\r\n " + DOC.replace("{v}", "start") + "\r\n</dtmf>",
+                               "<dtmf>\r\n " + DOC.replace("{v}", "stop") + "\r\n</dtmf>"]),
+    ("callId+tone@digit=pulse", ["<dtmf>\r\n <callId>{cid}</callId>\r\n " + DOC.replace("{v}", "pulse")
+                                 + "\r\n</dtmf>"]),
+    ("callId+tone@digit start+stop",
+     ["<dtmf>\r\n <callId>{cid}</callId>\r\n " + DOC.replace("{v}", "start") + "\r\n</dtmf>",
+      "<dtmf>\r\n <callId>{cid}</callId>\r\n " + DOC.replace("{v}", "stop") + "\r\n</dtmf>"]),
+    ("digit+tone=pulse", ["<dtmf>\r\n <digit>{t}</digit>\r\n <tone>pulse</tone>\r\n</dtmf>"]),
+    ("digit+tone start+stop", ["<dtmf>\r\n <digit>{t}</digit>\r\n <tone>start</tone>\r\n</dtmf>",
+                               "<dtmf>\r\n <digit>{t}</digit>\r\n <tone>stop</tone>\r\n</dtmf>"]),
+    ("callId+digit+tone=pulse",
+     ["<dtmf>\r\n <callId>{cid}</callId>\r\n <digit>{t}</digit>\r\n <tone>pulse</tone>\r\n</dtmf>"]),
 ]
+PULSE_GAP = 0.15        # start -> stop: about the keypad's 200 ms tone
+
+
+def send_form(req, templates, cid, t):
+    """Send one digit with a form (one or two requests); returns the last (code, body) and all codes."""
+    codes, last = [], (None, "")
+    for i, tpl in enumerate(templates):
+        if i:
+            time.sleep(PULSE_GAP)
+        last = req("dtmf", tpl.format(cid=cid, t=t))
+        codes.append(last[0])
+    return last, codes
 RE_TONE = re.compile(r"MediaResourceParticipant playing.*?url=tone:([^;\s]+);")   # one line per tone
 RE_BYE = re.compile(r"^(?:BYE|CANCEL) sip:")
 
@@ -114,7 +137,7 @@ def main():
     ap.add_argument("--gap", type=float, default=0.25, help="szünet a jelek között, mp (alap 0.25)")
     args = ap.parse_args()
 
-    out("DTMF transfer probe v2")
+    out("DTMF transfer probe v3")
     api = BriaApi({"timeout_s": 5}, "CallCompanion/dtmf-probe")
     try:
         ws = api._open()
@@ -172,8 +195,9 @@ def main():
         out("=== 1. lépés: melyik formára szól a jel? ('1' próbajel, ártalmatlan) ===")
         pos = os.path.getsize(log_path)
         form = None
-        for name, tpl in FORMS:
-            rc, rb = req("dtmf", tpl.format(cid=cid, t="1"))
+        for name, tpls in FORMS:
+            (rc, rb), codes = send_form(req, tpls, cid, "1")
+            rc = "/".join(str(c) for c in codes)
             time.sleep(0.8)
             tones, byes, pos = tones_since(log_path, pos)
             out(f"{rc}  forma {name:<18} -> naplóban: {''.join(tones) or '-'}  {mask(rb)[:80]}")
@@ -181,11 +205,11 @@ def main():
                 out(f"  a hívás közben véget ért ({byes[0]}) - kilépek")
                 return
             if tones:
-                form = (name, tpl)
+                form = (name, tpls)
                 break
         if not form:
-            out("EREDMÉNY: egyik formára sem játszott le jelet a Bria -> a Desktop API-val nem küldhető DTMF "
-                "(más út kell az átkapcsolás gombhoz).")
+            out("EREDMÉNY: a dokumentált formák egyikére sem játszott le jelet a Bria "
+                "-> hibajegy a gyártónak (GET /dtmf).")
             return
         out(f"Működő forma: {form[0]}")
 
@@ -204,7 +228,8 @@ def main():
         for idx, ch in enumerate(code):
             ok = False
             for tone in VARIANTS.get(ch, [ch]):
-                rc, rb = req("dtmf", form[1].format(cid=cid, t=xml_escape(tone)))
+                (rc, rb), codes = send_form(req, form[1], cid, xml_escape(tone))
+                rc = "/".join(str(c) for c in codes)
                 got = []
                 for _ in range(5):                         # Bria writes the line within a few hundred ms
                     time.sleep(0.1)
