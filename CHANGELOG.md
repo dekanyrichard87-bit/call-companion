@@ -3,6 +3,23 @@
 All notable changes to Call Companion. Format based on [Keep a Changelog](https://keepachangelog.com);
 versions follow [Semantic Versioning](https://semver.org) with a pre-release label.
 
+## [1.2.0-beta.1] - 2026-11-30
+
+Call transfer works: the **↪ Átkapcsolás** button, built in 0.8.0 / 0.9.0 and hidden ever since, now appears. Plan
+approved 2026-11-30.
+
+### Fixed
+- **Transfer request in the format this Bria expects** (`bria_api.py`): Bria Enterprise 6.8.8.2 wants the target of
+  `GET /transferCall` in `<targetNumber>`; the `<target>` of the CounterPath Developer Guide and of CounterPath's
+  JavaScript sample is answered with 400, exactly like an unknown command. The capability check therefore always
+  reported "not available" and hid the button (`bria api: capability transferCall -> 400`). Found in the command and
+  field table of Bria's `CPCLR.dll` (`/transferCall`, `targetNumber`, `targetCallId`), checked with a non-existing call
+  id (`target` 400, `targetNumber` 200) and verified live 2026-11-30: a call answered on 104 went to 101. Both the
+  check and the transfer use `<targetNumber>` now. Opennetworks' provisioning was never the cause.
+- **A service code dialled in Bria is shown as typed** (`events.py`): `#11` typed on Bria's keypad without a call
+  is logged URL-encoded (`%2311`) and appeared as the number `2311`. Numbers are URL-decoded first, and a code with
+  `*` or `#` is kept as typed (`#11`, `*21#`). Such a code is not looked up in MiniCRM (fewer than 6 digits).
+
 ## [1.1.0-beta.3] - 2026-11-26
 
 Fix for the MiniCRM "Jelentkezzen be" error while Chrome was logged in (seen 2026-11-24 on the 101, 2026-11-25 on the

@@ -322,7 +322,8 @@ New on the road to 1.0 (0.6.0 - 0.9.0-rc.1, see the CHANGELOG):
 - **Animated card states** (ringing glow + icon wiggle, in-call sound waves, hold, burgundy missed card) and a 3 s
   **linger** with the outcome before the card fades; green confirmation on copy and other quick actions.
 - **Hold / resume** from the card (verified live on Bria Enterprise 6.8.8.1) and **one-click transfer** to saved
-  extensions (Bria Desktop API), shown only when Bria offers transfer (0.9.0-rc.1).
+  extensions (Bria Desktop API), shown only when Bria offers transfer (0.9.0-rc.1; works on Bria 6.8.8.2 since
+  1.2.0-beta.1, which sends the target as `<targetNumber>`).
 - **Answer / decline / hang up** from the card (0.9.0-rc.1, verified live: Bria logs a declined call as `rejected`).
 
 Carried over from earlier releases:
@@ -395,7 +396,7 @@ Carried over from earlier releases:
 | **"Answered elsewhere" is unverified** | A call picked up on another phone is told apart from a missed call by the `Reason: ... completed elsewhere` header of the CANCEL; whether your PBX sends it is not known | If such calls leave a missed-call card, send the CANCEL lines from `--probe-bria` |
 | **Továbbment depends on a setting** (1.1.0) | The PBX sends no Reason when it passes an unanswered call on (verified 2026-11-19); only the ring time tells it from a caller hanging up. Opennetworks passes calls on after ~20.9 s | Set ⚙ Beállítások > Mellékek > Továbbadás to **20 mp** on every PC. A caller who hangs up between 20.0 and 20.9 s is counted as passed on. Which colleague answered in the end is not known yet (planned: Call Companions sharing call ends over the network share, 1.2) |
 | **Visszajelzés goes through Formspree** (1.1.0) | `version.FEEDBACK_ENDPOINT` = the author's form (since beta.2); the free plan allows 50 submissions a month. Web3Forms was rejected: its free plan refuses non-browser submissions | Without network the text goes to the clipboard and the e-mail program opens. If Formspree answers 403 / reCAPTCHA, switch reCAPTCHA off in the form's settings. Another endpoint: `"feedback": {"endpoint": "..."}` in the personal `config.json` |
-| **Transfer is not available on a provider-provisioned Bria** | Bria Enterprise 6.8.8.1 provisioned by Opennetworks answers `transferCall` (and attended transfer, recording) with 400, exactly like an unknown command; hold / resume work. Asked the provider to enable it (no answer yet, 2026-11-13) | The app checks this by itself and hides **↪ Átkapcsolás** (`bria api: capability transferCall -> 400`); if the provider enables it, the button appears without an update. Meanwhile transfer in Bria's own window |
+| **Transfer needs `<targetNumber>`** | Bria Enterprise 6.8.8.2 answers `transferCall` with the documented `<target>` with 400 (like an unknown command); with `<targetNumber>` it transfers (verified 2026-11-30, 104 -> 101). Before 1.2.0-beta.1 the app sent `<target>`, so the button stayed hidden | Fixed in 1.2.0-beta.1. Other Bria versions may expect `<target>` again: if `bria api: capability transferCall -> 400` appears, the button is hidden and transfer works only in Bria's own window (`bria_api.transfer` = `"on"` forces the button) |
 | **Transfer is "blind"** | Bria accepts the transfer and the card says *ÁTKAPCSOLVA*; if the colleague does not pick up, Bria brings the call back by itself, but the card is already gone | Watch Bria's own window after a transfer to an extension that may be unattended |
 | **Hold changed in Bria's own window is not mirrored on the card** | The card learns the hold state only from its own button (each press first asks Bria for the real state, so it never toggles the wrong way) | - |
 | **A lost hang-up leaves the in-call card open** | The card closes on the `BYE` found in the Bria log; if the log is rotated or the line is missed, the counter keeps running | Close it with **✕** |
@@ -826,7 +827,7 @@ Everything is logged to `%LOCALAPPDATA%\CallCompanion\app.log` (cookies and resp
 | `bria action ... failed: BRIA-API-OFF` | Bria is not running or its API is off (card: *A Bria nem fogad vezérlést*) |
 | `BRIA-API-CLOSED` / `BRIA-API-HANDSHAKE` | Bria refused the connection: allow access in Bria's prompt / preferences |
 | `BRIA-API-NOCALL` | Bria lists no call with the card's number (several calls at once with a different number format?) |
-| `BRIA-API-HTTP ... transferCall -> 4xx` | Bria rejected the transfer: the command is switched off in this Bria (provider), or the extension does not exist |
+| `BRIA-API-HTTP ... transferCall -> 4xx` | Bria rejected the transfer: the request format does not match this Bria version (`<targetNumber>`, see known limits), or the extension does not exist |
 | `problem report copied to the clipboard (CODE)` | The user pressed **Hibajelentés másolása** |
 | `attempt 1/3 term=... type=Person page=1 -> HTTP 200 ... items=1 types={'Person': 1}` | The Person search works and found a person. One `attempt` line per lookup is the normal case. `body keys=[...]` at the end of the line shows whether MiniCRM sends a page or total count |
 | `attempt 1/3 ... items=0 types={}` on every spelling, then `attempt deals term=... type=- page=1` | No person has that number; the deal fallback is being tried |
@@ -907,9 +908,11 @@ and one-click transfer through the Bria Desktop API, extension list.
   settings and packages.
 - **1.0.0** (released 2026-11-17): the Chrome extension comes from the Chrome Web Store (published 2026-11-17,
   unlisted) and the app accepts only that one; the extension list and history format are frozen.
-- **1.1.0** (this release, beta.3): withheld numbers, folding missed cards, caller reached, history day bands,
+- **1.1.0** (beta.3, final pending): withheld numbers, folding missed cards, caller reached, history day bands,
   Visszajelzés, Újdonságok, CANCEL diagnostics, licence preparation; beta.3: MiniCRM session fix (Chrome's cookies
   are never replaced by the server's), quick session re-checks, `MINICRM-INACTIVE`.
+- **1.2.0** (this release, beta.1): **↪ Átkapcsolás** works on Bria 6.8.8.2 (`<targetNumber>`), dialled service codes
+  shown as typed (`#11`).
 - **Later milestone: mobile app** (idea, 2026-11-19): Android could show a caller card for calls on the phone; the open
   question is MiniCRM access without the Chrome extension (the PC app as a relay, or an API key). iOS allows no
   in-call card. Not started.

@@ -371,10 +371,11 @@ class BriaApi:
     # ---- v0.9.0: capability check, answer, end ---------------------------------------------------------------
     def _probe_transfer(self, ws) -> bool | None:
         """Does this Bria know transferCall? Sent for a call id that does not exist, so nothing happens to a real
-        call: 200 = known (Bria accepts the request), 400 = unknown / not available. Result is cached."""
+        call: 200 = known (Bria accepts the request), 400 = unknown / not available. Result is cached.
+        v1.2.0: <targetNumber>, see transfer(); with <target> Bria 6.8 answers 400 even though it knows the command."""
         try:
             code, body = self._request(ws, "transferCall", f"<transferCall>\r\n <callId>{BOGUS_CALL_ID}</callId>"
-                                       f"\r\n <target>999</target>\r\n</transferCall>")
+                                       f"\r\n <targetNumber>999</targetNumber>\r\n</transferCall>")
         except BriaApiError as e:
             log.info("bria api: transfer capability check failed: %s", e.code)
             return self._transfer_ok
@@ -470,7 +471,10 @@ class BriaApi:
 
     def transfer(self, number: str, target: str) -> None:
         """Blind transfer of the call with this number to `target` (an extension). Not every Bria offers it
-        (see check_transfer / the module docstring)."""
+        (see check_transfer / the module docstring).
+        v1.2.0: Bria Enterprise 6.8.8.2 wants the target in <targetNumber>; the <target> of the Developer Guide and
+        of CounterPath's JavaScript sample is answered with 400 (that hid the button since 0.9.0). Found in the
+        command / field table of Bria's CPCLR.dll (also: targetCallId), verified live 2026-11-30: 104 -> 101 ok."""
         target = re.sub(r"[^0-9*#+]", "", str(target or ""))
         if not target:
             raise BriaApiError("BRIA-API-TARGET", "Érvénytelen mellékszám")
@@ -479,7 +483,7 @@ class BriaApi:
             call = self._call_for(ws, number)
             code, body = self._request(ws, "transferCall",
                                        f"<transferCall>\r\n <callId>{xml_escape(call.call_id)}</callId>\r\n"
-                                       f" <target>{xml_escape(target)}</target>\r\n</transferCall>")
+                                       f" <targetNumber>{xml_escape(target)}</targetNumber>\r\n</transferCall>")
             if code != 200:
                 log.warning("bria api: transferCall %s -> %s body=%r", call.call_id, code, _flat(body))
                 raise BriaApiError("BRIA-API-HTTP", f"A Bria elutasította az átkapcsolást ({code})",

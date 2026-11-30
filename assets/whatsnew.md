@@ -3,6 +3,10 @@
 Ezt a fájlt mutatja a program frissítés után („Újdonságok” ablak). Röviden, a felhasználónak szóló nyelven, verziónként
 egy `## X.Y.Z` szakasz, alatta `- ` kezdetű pontok. A technikai részletek a CHANGELOG.md-ben vannak.
 
+## 1.2.0
+- **Átkapcsolás egy kattintással:** felvett hívásnál a kártyán megjelenik a **↪ Átkapcsolás** gomb. Rákattintasz, kiválasztod a kollégát, és a hívás már megy is hozzá. A kollégák listája: ⚙ Beállítások > Mellékek.
+- **Javítva:** ha hívás nélkül egy kódot ütsz be a Briában (például „#11”), a naplóban most a beütött kód látszik, nem egy furcsa szám.
+
 ## 1.1.0
 - **Rejtett szám:** ha a hívó letiltotta a számkijelzést, a kártya „Rejtett szám” feliratot mutat, és nem kínál keresést, másolást vagy visszahívást.
 - **Nem fogadott hívások rendben:** csak a két legutóbbi kártya látszik teljes méretben, a régebbiek kis sávvá csukódnak. Kattintásra kinyílnak.

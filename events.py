@@ -1,5 +1,6 @@
 """Call event model shared by all detectors."""
 import re
+from urllib.parse import unquote
 from dataclasses import dataclass
 
 
@@ -30,10 +31,16 @@ def normalize_number(raw: str) -> str:
     """Normalize Hungarian-style numbers to +36...; leave short extensions untouched.
     06301234567, 0036301234567, 00036301234567 (PBX prefix), 006301234567 (outside-line 0 + 06...) -> +36301234567
     A withheld number (anonymous, restricted, private... with or without the PBX's leading zeros, or only zeros)
-    -> ANONYMOUS."""
-    raw = raw or ""
+    -> ANONYMOUS.
+    v1.2.0: Bria logs a dialled service code URL-encoded ("#11" as "%2311", seen live 2026-11-24 when #11 was typed on
+    Bria's keypad without a call) -> unquoted first; a code with * or # is kept as typed ("#11", "*21#")."""
+    raw = unquote(raw or "")
     if _ANON_WORDS.search(raw):
         return ANONYMOUS
+    if re.search(r"[*#]", raw):
+        code = re.sub(r"[^\d*#]", "", raw)
+        if code:
+            return code
     s = re.sub(r"[^\d+]", "", raw)
     if not re.search(r"\d", s):
         return raw.strip()
